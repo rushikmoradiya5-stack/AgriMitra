@@ -15,9 +15,11 @@ setupSocket(server);
 
 connectDB()
   .then(() => {
-    server.listen(process.env.PORT || 4000, () => {
-      console.log(`Server is running on port ${process.env.PORT || 4000}`);
-    });
+    const PORT = process.env.PORT || 4000;
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Server is running on port ${PORT}`);
+});
   })
   .catch((error) => {
     console.log("Error connecting to mongoDB at src/index.js", error);

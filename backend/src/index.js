@@ -1,3 +1,6 @@
+import dns from "dns";
+dns.setServers(["8.8.8.8", "8.8.4.4"]); // Force Google DNS for MongoDB Atlas SRV resolution
+
 import dotenv from "dotenv";
 import connectDB from "./db/index.js";
 import { createServer } from "http";

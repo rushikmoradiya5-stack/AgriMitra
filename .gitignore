@@ -122,3 +122,10 @@ dist
 
 # Ignore all CSV files
 *.csv
+
+# Python venv
+ml-model/venv/
+
+# Temp uploads
+backend/public/temp/*
+!backend/public/temp/.gitkeep

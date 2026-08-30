@@ -1,13 +1,9 @@
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
-import { GEMINI_API_URL } from "../constants.js";
-import axios from "axios";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-
-const RESTRICTION_MESSAGE =
-    "🚜 I can only assist with agriculture-related topics. Please ask about farming, crops, weather, soil, or agricultural products!";
 
 const chat = asyncHandler(async (req, res) => {
     const { message, history } = req.body;
@@ -20,49 +16,49 @@ const chat = asyncHandler(async (req, res) => {
         throw new ApiError(400, "History must be an array");
     }
 
+    if (!GEMINI_API_KEY) {
+        throw new ApiError(500, "Gemini API key is not configured");
+    }
+
     // Helper to strip HTML tags from history
     const stripHtml = (html) => {
         return html ? html.replace(/<[^>]*>/g, "") : "";
     };
 
-    // Format chat history for Gemini API
+    // Initialize the Gemini client
+    const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
+    const model = genAI.getGenerativeModel({
+        model: "gemini-3.5-flash-lite",
+        systemInstruction:
+            "You are AgriMitra AI, a helpful agricultural assistant. You must ONLY assist with agriculture-related topics (farming, crops, weather, soil, or agricultural products). Please include relevant emojis in your response. If the user asks about anything else, you must decline exactly with: '🚜 I can only assist with agriculture-related topics. Please ask about farming, crops, weather, soil, or agricultural products!'",
+    });
+
+    // Format chat history for Gemini SDK (exclude last user message — it is passed separately)
     let formattedHistory = history.map((msg) => ({
         role: msg.role === "assistant" ? "model" : msg.role,
         parts: [{ text: stripHtml(msg.content) }],
     }));
 
-    // Remove model greeting if it is the first item (Gemini history must start with user role)
+    // Remove leading model message (Gemini history must start with user role)
     if (formattedHistory.length > 0 && formattedHistory[0].role === "model") {
         formattedHistory.shift();
     }
 
-    // Append the new message to history
-    formattedHistory.push({ role: "user", parts: [{ text: message }] });
+    // Start chat session with history
+    const chatSession = model.startChat({ history: formattedHistory });
 
-    // Step 1: Get AI response with systemInstruction for agricultural topic enforcement
-    const response = await axios.post(
-        `${GEMINI_API_URL}?key=${GEMINI_API_KEY}`,
-        {
-            contents: formattedHistory,
-            systemInstruction: {
-                parts: [
-                    {
-                        text: "You are AgriMitra AI, a helpful agricultural assistant. You must ONLY assist with agriculture-related topics (farming, crops, weather, soil, or agricultural products). Please include relevant emojis in your response. If the user asks about anything else, you must decline exactly with: '🚜 I can only assist with agriculture-related topics. Please ask about farming, crops, weather, soil, or agricultural products!'"
-                    }
-                ]
-            }
-        }
-    );
-
+    // Send the new message
+    const result = await chatSession.sendMessage(message);
     const finalReply =
-        response.data.candidates[0]?.content?.parts[0]?.text ||
-        "Sorry, I couldn't process that.";
+        result.response.text() || "Sorry, I couldn't process that.";
 
-    return res.status(200).json(new ApiResponse({
-        statusCode: 200,
-        data: { reply: finalReply },
-        message: "Chat response generated successfully"
-    }));
+    return res.status(200).json(
+        new ApiResponse({
+            statusCode: 200,
+            data: { reply: finalReply },
+            message: "Chat response generated successfully",
+        })
+    );
 });
 
 export { chat };
